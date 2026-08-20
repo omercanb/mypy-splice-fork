@@ -1005,6 +1005,20 @@ class TypeAnalyser(SyntheticTypeVisitor[Type], TypeAnalyzerPluginInterface):
                 return AnyType(
                     TypeOfAny.from_unimported_type, missing_import_name=typ.missing_import_name
                 )
+            # Splice fork: a Final int constant (`numCores: Final = 21`) can
+            # stand in directly for Literal[21] - covers Array[T, numCores]
+            # without requiring Array[T, Literal[numCores]], which the
+            # Literal[...] parser rejects outright since its argument must
+            # be a literal token, never a name. The narrowed value lives in
+            # Var.final_value, not Var.type - a plain Final int's type is
+            # just "int", only final_value carries "specifically 21".
+            elif isinstance(sym.node.final_value, int):
+                return LiteralType(
+                    value=sym.node.final_value,
+                    fallback=self.named_type("builtins.int"),
+                    line=t.line,
+                    column=t.column,
+                )
             elif self.allow_type_any:
                 if isinstance(typ, Instance) and typ.type.fullname == "builtins.type":
                     return AnyType(TypeOfAny.special_form)
